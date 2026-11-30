@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+  <title>XOS NEXT</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-tap-highlight-color: transparent; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      color: #fff;
+      height: 100vh;
+      overflow: hidden;
+      background: transparent;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* Home Screen */
+    #home-screen {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 48px 20px 24px;
+      transition: opacity 0.25s ease, transform 0.25s ease;
+    }
+    .clock-widget {
+      text-align: center;
+      text-shadow: 0 2px 10px rgba(0,0,0,0.45);
+    }
+    .clock-time { font-size: 56px; font-weight: 300; letter-spacing: 1px; }
+    .clock-date { font-size: 14px; opacity: 0.9; margin-top: 4px; }
+
+    .home-bottom { display: flex; flex-direction: column; gap: 16px; }
+    .drawer-hint {
+      text-align: center;
+      font-size: 12px;
+      opacity: 0.85;
+      background: rgba(0, 0, 0, 0.35);
+      backdrop-filter: blur(10px);
+      padding: 8px 16px;
+      border-radius: 20px;
+      align-self: center;
+      cursor: pointer;
+    }
+
+    .dock {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 12px;
+      background: rgba(255, 255, 255, 0.16);
+      backdrop-filter: blur(16px);
+      padding: 14px 10px;
+      border-radius: 26px;
+      border: 1px solid rgba(255,255,255,0.18);
+    }
+
+    /* App Item */
+    .app-item {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      cursor: pointer;
+    }
+    .app-item img {
+      width: 52px;
+      height: 52px;
+      border-radius: 15px;
+      object-fit: cover;
+      box-shadow: 0 4px 10px rgba(0,0,0,0.25);
+    }
+    .app-item span {
+      font-size: 11px;
+      text-align: center;
+      max-width: 70px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      text-shadow: 0 1px 4px rgba(0,0,0,0.6);
+    }
+
+    /* App Drawer */
+    #app-drawer {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 18, 25, 0.88);
+      backdrop-filter: blur(22px);
+      display: none;
+      flex-direction: column;
+      padding: 40px 16px 16px;
+      z-index: 10;
+    }
+    #app-drawer.open { display: flex; }
+
+    .search-bar {
+      width: 100%;
+      padding: 12px 16px;
+      border-radius: 16px;
+      border: 1px solid rgba(255,255,255,0.15);
+      background: rgba(255,255,255,0.1);
+      color: #fff;
+      font-size: 15px;
+      outline: none;
+      margin-bottom: 16px;
+    }
+    .search-bar::placeholder { color: rgba(255,255,255,0.6); }
+
+    .drawer-body {
+      flex: 1;
+      display: flex;
+      overflow: hidden;
+      position: relative;
+    }
+    .apps-grid {
+      flex: 1;
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      grid-auto-rows: min-content;
+      gap: 18px 10px;
+      overflow-y: auto;
+      padding-right: 22px;
+      padding-bottom: 30px;
+    }
+    .az-bar {
+      position: absolute;
+      right: 0;
+      top: 50%;
+      transform: translateY(-50%);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      font-size: 10px;
+      gap: 2px;
+      color: rgba(255,255,255,0.75);
+      background: rgba(255,255,255,0.08);
+      padding: 6px 4px;
+      border-radius: 12px;
+    }
+    .az-bar span { cursor: pointer; padding: 1px 3px; }
+
+    /* Context Menu */
+    #context-menu {
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.55);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 20;
+    }
+    #context-menu.open { display: flex; }
+    .menu-card {
+      background: #1f2430;
+      border: 1px solid rgba(255,255,255,0.12);
+      border-radius: 20px;
+      width: 250px;
+      overflow: hidden;
+    }
+    .menu-header {
+      padding: 14px 16px;
+      font-weight: 600;
+      font-size: 14px;
+      border-bottom: 1px solid rgba(255,255,255,0.1);
+      text-align: center;
+    }
+    .menu-btn {
+      width: 100%;
+      padding: 13px 16px;
+      background: none;
+      border: none;
+      color: #fff;
+      font-size: 14px;
+      text-align: left;
+      cursor: pointer;
+    }
+    .menu-btn:active { background: rgba(255,255,255,0.1); }
+    .menu-btn.danger { color: #ff5c5c; }
+  </style>
+</head>
+<body>
+
+  <!-- Home Screen -->
+  <div id="home-screen">
+    <div class="clock-widget">
+      <div class="clock-time" id="clock-time">12:00</div>
+      <div class="clock-date" id="clock-date">Tuesday, Dec 1</div>
+    </div>
+
+    <div class="home-bottom">
+      <div class="drawer-hint" onclick="openDrawer()">▲ All Apps</div>
+      <div class="dock" id="dock-apps"></div>
+    </div>
+  </div>
+
+  <!-- App Drawer -->
+  <div id="app-drawer">
+    <input type="text" class="search-bar" id="search-input" placeholder="Search apps..." oninput="filterApps()" />
+    <div class="drawer-body">
+      <div class="apps-grid" id="apps-grid"></div>
+      <div class="az-bar" id="az-bar"></div>
+    </div>
+  </div>
+
+  <!-- App Options Modal -->
+  <div id="context-menu" onclick="closeMenu(event)">
+    <div class="menu-card" onclick="event.stopPropagation()">
+      <div class="menu-header" id="menu-title">App Options</div>
+      <button class="menu-btn" onclick="menuAction('icon')">Change Icon</button>
+      <button class="menu-btn" onclick="menuAction('info')">App Info</button>
+      <button class="menu-btn danger" onclick="menuAction('uninstall')">Uninstall</button>
+    </div>
+  </div>
+
+  <script>
+    let allApps = [];
+    let selectedApp = null;
+    let pressTimer = null;
+
+    function updateClock() {
+      const now = new Date();
+      const hrs = String(now.getHours()).padStart(2, '0');
+      const mins = String(now.getMinutes()).padStart(2, '0');
+      document.getElementById('clock-time').textContent = `${hrs}:${mins}`;
+      document.getElementById('clock-date').textContent = now.toLocaleDateString('en-US', {
+        weekday: 'long', month: 'short', day: 'numeric'
+      });
+    }
+    setInterval(updateClock, 1000);
+    updateClock();
+
+    window.receiveApps = function(apps) {
+      allApps = apps.sort((a, b) => a.name.localeCompare(b.name));
+      renderApps(allApps);
+      renderDock(allApps.slice(0, 4));
+      buildAZBar();
+    };
+
+    window.onIconUpdated = function(pkg, base64) {
+      const app = allApps.find(a => a.pkg === pkg);
+      if (app) {
+        app.icon = base64;
+        renderApps(allApps);
+        renderDock(allApps.slice(0, 4));
+      }
+    };
+
+    window.onBackPressed = function() {
+      const menu = document.getElementById('context-menu');
+      const drawer = document.getElementById('app-drawer');
+      if (menu.classList.contains('open')) {
+        menu.classList.remove('open');
+      } else if (drawer.classList.contains('open')) {
+        drawer.classList.remove('open');
+      }
+    };
+
+    function createAppElement(app) {
+      const div = document.createElement('div');
+      div.className = 'app-item';
+      div.dataset.letter = app.name.charAt(0).toUpperCase();
+      div.innerHTML = `<img src="${app.icon}" alt="" /><span>${app.name}</span>`;
+
+      div.onclick = () => {
+        if (window.AndroidBridge) AndroidBridge.launchApp(app.pkg);
+      };
+
+      div.ontouchstart = () => {
+        pressTimer = setTimeout(() => openMenu(app), 550);
+      };
+      div.ontouchend = () => clearTimeout(pressTimer);
+      div.ontouchmove = () => clearTimeout(pressTimer);
+      div.oncontextmenu = (e) => {
+        e.preventDefault();
+        openMenu(app);
+      };
+      return div;
+    }
+
+    function renderDock(apps) {
+      const dock = document.getElementById('dock-apps');
+      dock.innerHTML = '';
+      apps.forEach(app => dock.appendChild(createAppElement(app)));
+    }
+
+    function renderApps(list) {
+      const grid = document.getElementById('apps-grid');
+      grid.innerHTML = '';
+      list.forEach(app => grid.appendChild(createAppElement(app)));
+    }
+
+    function filterApps() {
+      const q = document.getElementById('search-input').value.toLowerCase();
+      const filtered = allApps.filter(a => a.name.toLowerCase().includes(q));
+      renderApps(filtered);
+    }
+
+    function buildAZBar() {
+      const az = document.getElementById('az-bar');
+      az.innerHTML = '';
+      'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('').forEach(char => {
+        const span = document.createElement('span');
+        span.textContent = char;
+        span.onclick = () => {
+          const target = document.querySelector(`.apps-grid .app-item[data-letter="${char}"]`);
+          if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        };
+        az.appendChild(span);
+      });
+    }
+
+    function openDrawer() {
+      document.getElementById('app-drawer').classList.add('open');
+    }
+
+    function openMenu(app) {
+      selectedApp = app;
+      document.getElementById('menu-title').textContent = app.name;
+      document.getElementById('context-menu').classList.add('open');
+    }
+
+    function closeMenu() {
+      document.getElementById('context-menu').classList.remove('open');
+    }
+
+    function menuAction(type) {
+      closeMenu();
+      if (!selectedApp || !window.AndroidBridge) return;
+      if (type === 'icon') AndroidBridge.changeIcon(selectedApp.pkg);
+      if (type === 'info') AndroidBridge.openAppInfo(selectedApp.pkg);
+      if (type === 'uninstall') AndroidBridge.uninstallApp(selectedApp.pkg);
+    }
+
+    // Long press on empty home screen opens wallpaper picker
+    document.getElementById('home-screen').oncontextmenu = (e) => {
+      if (e.target.id === 'home-screen' && window.AndroidBridge) {
+        AndroidBridge.openWallpaperPicker();
+      }
+    };
+
+    window.onload = () => {
+      if (window.AndroidBridge) {
+        AndroidBridge.loadAllApps();
+      }
+    };
+  </script>
+</body>
+</html>
