@@ -16,9 +16,9 @@ import android.webkit.WebChromeClient
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -29,7 +29,7 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
 
-class MainActivity : AppCompatActivity() {
+class MainActivity : ComponentActivity() {
 
     private lateinit var webView: WebView
     private var pendingIconPkg: String? = null
@@ -38,16 +38,20 @@ class MainActivity : AppCompatActivity() {
         val pkg = pendingIconPkg
         if (uri != null && pkg != null) {
             lifecycleScope.launch(Dispatchers.IO) {
-                val dir = File(filesDir, "custom_icons").apply { mkdirs() }
-                val outFile = File(dir, "$pkg.png")
-                contentResolver.openInputStream(uri)?.use { input ->
-                    FileOutputStream(outFile).use { output -> input.copyTo(output) }
-                }
-                val base64 = encodeFileToBase64(outFile)
-                val safePkg = JSONObject.quote(pkg)
-                val safeBase64 = JSONObject.quote(base64)
-                withContext(Dispatchers.Main) {
-                    webView.evaluateJavascript("window.onIconUpdated($safePkg, $safeBase64)", null)
+                try {
+                    val dir = File(filesDir, "custom_icons").apply { mkdirs() }
+                    val outFile = File(dir, "$pkg.png")
+                    contentResolver.openInputStream(uri)?.use { input ->
+                        FileOutputStream(outFile).use { output -> input.copyTo(output) }
+                    }
+                    val base64 = encodeFileToBase64(outFile)
+                    val safePkg = JSONObject.quote(pkg)
+                    val safeBase64 = JSONObject.quote(base64)
+                    withContext(Dispatchers.Main) {
+                        webView.evaluateJavascript("window.onIconUpdated($safePkg, $safeBase64)", null)
+                    }
+                } catch (e: Exception) {
+                    e.printStackTrace()
                 }
             }
         }
@@ -81,67 +85,92 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface
         fun loadAllApps() {
             lifecycleScope.launch(Dispatchers.IO) {
-                val pm = packageManager
-                val intent = Intent(Intent.ACTION_MAIN, null).apply {
-                    addCategory(Intent.CATEGORY_LAUNCHER)
-                }
-                val infos = pm.queryIntentActivities(intent, 0)
-                val customDir = File(filesDir, "custom_icons")
-                val jsonArray = JSONArray()
+                try {
+                    val pm = packageManager
+                    val intent = Intent(Intent.ACTION_MAIN, null).apply {
+                        addCategory(Intent.CATEGORY_LAUNCHER)
+                    }
+                    val infos = pm.queryIntentActivities(intent, 0)
+                    val customDir = File(filesDir, "custom_icons")
+                    val jsonArray = JSONArray()
 
-                for (info in infos) {
-                    val pkg = info.activityInfo.packageName
-                    if (pkg == packageName) continue
-                    val label = info.loadLabel(pm).toString()
-                    val customFile = File(customDir, "$pkg.png")
-                    val iconBase64 = if (customFile.exists()) {
-                        encodeFileToBase64(customFile)
-                    } else {
-                        drawableToBase64(info.loadIcon(pm))
+                    for (info in infos) {
+                        try {
+                            val pkg = info.activityInfo?.packageName ?: continue
+                            if (pkg == packageName) continue
+                            val label = info.loadLabel(pm)?.toString() ?: pkg
+                            val customFile = File(customDir, "$pkg.png")
+                            val iconBase64 = if (customFile.exists()) {
+                                encodeFileToBase64(customFile)
+                            } else {
+                                drawableToBase64(info.loadIcon(pm))
+                            }
+                            val obj = JSONObject().apply {
+                                put("name", label)
+                                put("pkg", pkg)
+                                put("icon", iconBase64)
+                            }
+                            jsonArray.put(obj)
+                        } catch (_: Exception) {
+                        }
                     }
-                    val obj = JSONObject().apply {
-                        put("name", label)
-                        put("pkg", pkg)
-                        put("icon", iconBase64)
+
+                    val safeJson = JSONObject.quote(jsonArray.toString())
+                    withContext(Dispatchers.Main) {
+                        webView.evaluateJavascript("window.receiveApps(JSON.parse($safeJson))", null)
                     }
-                    jsonArray.put(obj)
-                }
-                val safeJson = JSONObject.quote(jsonArray.toString())
-                withContext(Dispatchers.Main) {
-                    webView.evaluateJavascript("window.receiveApps(JSON.parse($safeJson))", null)
+                } catch (e: Exception) {
+                    e.printStackTrace()
                 }
             }
         }
 
         @JavascriptInterface
         fun launchApp(pkg: String) {
-            packageManager.getLaunchIntentForPackage(pkg)?.let { startActivity(it) }
+            try {
+                packageManager.getLaunchIntentForPackage(pkg)?.let { startActivity(it) }
+            } catch (_: Exception) {
+            }
         }
 
         @JavascriptInterface
         fun openAppInfo(pkg: String) {
-            startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$pkg")))
+            try {
+                startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$pkg")))
+            } catch (_: Exception) {
+            }
         }
 
         @JavascriptInterface
         fun uninstallApp(pkg: String) {
-            startActivity(Intent(Intent.ACTION_DELETE, Uri.parse("package:$pkg")))
+            try {
+                startActivity(Intent(Intent.ACTION_DELETE, Uri.parse("package:$pkg")))
+            } catch (_: Exception) {
+            }
         }
 
         @JavascriptInterface
         fun changeIcon(pkg: String) {
             pendingIconPkg = pkg
-            runOnUiThread { iconPicker.launch("image/*") }
+            runOnUiThread {
+                try {
+                    iconPicker.launch("image/*")
+                } catch (_: Exception) {
+                }
+            }
         }
 
         @JavascriptInterface
         fun openWallpaperPicker() {
-            startActivity(Intent(Intent.ACTION_SET_WALLPAPER))
+            try {
+                startActivity(Intent(Intent.ACTION_SET_WALLPAPER))
+            } catch (_: Exception) {
+            }
         }
     }
 
     private fun drawableToBase64(drawable: Drawable): String {
-        val size = 128
+        val size = 96
         val bitmap = if (drawable is BitmapDrawable && drawable.bitmap != null) {
             Bitmap.createScaledBitmap(drawable.bitmap, size, size, true)
         } else {
@@ -152,7 +181,7 @@ class MainActivity : AppCompatActivity() {
             }
         }
         val stream = ByteArrayOutputStream()
-        bitmap.compress(Bitmap.CompressFormat.PNG, 85, stream)
+        bitmap.compress(Bitmap.CompressFormat.PNG, 80, stream)
         return "data:image/png;base64," + Base64.encodeToString(stream.toByteArray(), Base64.NO_WRAP)
     }
 
